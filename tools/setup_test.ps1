@@ -8,6 +8,8 @@ $u = 'http://127.0.0.1:8795'; $h = @{ Origin = $u }
 function Install { $p = Start-Process $setup '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru; $null = $p.Handle; if (-not $p.WaitForExit(120000)) { throw 'Το Setup κόλλησε' }; if ($p.ExitCode) { throw "Setup: $($p.ExitCode)" } }
 function State { foreach ($i in 1..40) { try { return Invoke-RestMethod "$u/api/state" } catch { Start-Sleep -Milliseconds 500 } }; throw 'Δεν άνοιξε μετά την εγκατάσταση' }
 function Auto { (Get-ItemProperty $run).PSObject.Properties.Name -contains 'MousikoKoudouni' }
+# το smoke.ps1 αφήνει εδώ αντίγραφο από την «εκκίνηση με τα Windows»· θέλουμε καθαρή πρώτη εγκατάσταση
+if (Test-Path $exe) { Remove-Item $exe }
 Install
 State | Out-Null
 if (-not (Invoke-RestMethod "$u/api/config").autostart) { throw 'Η εφαρμογή δεν βλέπει την αυτόματη εκκίνηση του Setup' }
