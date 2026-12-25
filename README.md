@@ -6,6 +6,8 @@
 
 ![Η οθόνη «Σήμερα»](docs/simera.png)
 
+**[Λήψη για Windows](https://github.com/stam1966/mousiko-koudouni/releases/latest/download/MousikoKoudouni_Setup.exe)**
+
 ## Τι κάνει
 
 - Πρόγραμμα ανά ημέρα, με ώρα, διάρκεια, μουσική και ένταση σε κάθε κουδούνι. Αντιγραφή ημέρας στις υπόλοιπες.

@@ -3,10 +3,11 @@ name: Έλεγχος και πακέτο
 on:
   push:
     branches: [main]
+    tags: ['v*']   # μόνο με ετικέτα έκδοσης δημοσιεύεται στα Releases
   pull_request:
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   windows:
     runs-on: windows-latest
@@ -53,3 +54,12 @@ jobs:
           name: MousikoKoudouni
           path: dist/
           retention-days: 30
+      - name: Δημοσίευση έκδοσης
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = [regex]::Match((Get-Content server.go -Raw), 'appVersion = "([^"]+)"').Groups[1].Value
+          if ("v$v" -ne $env:GITHUB_REF_NAME) { throw "Η ετικέτα $env:GITHUB_REF_NAME δεν ταιριάζει με την έκδοση $v" }
+          gh release create $env:GITHUB_REF_NAME dist/MousikoKoudouni_Setup.exe --verify-tag --title "Μουσικό Κουδούνι $v" --notes-file RELEASE_NOTES.md
+          if ($LASTEXITCODE) { exit 1 }
