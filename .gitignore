@@ -1,0 +1,8 @@
+dist/
+*.zip
+*.tmp
+# Μουσική και ρυθμίσεις του σχολείου: ποτέ στο αποθετήριο
+/Μουσική/
+rythmiseis.json*
+vivliothiki.json*
+app.log*

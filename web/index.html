@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="el"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Μουσικό Κουδούνι</title><link rel="icon" href="/icon.png"><link rel="stylesheet" href="/app.css"></head>
+<body>
+<nav aria-label="Μενού">
+ <div class="brand">Μουσικό Κουδούνι</div>
+ <button data-page="today">Σήμερα</button><button data-page="week">Πρόγραμμα εβδομάδας</button><button data-page="music">Μουσική και λίστες</button><button data-page="off">Αργίες και εξαιρέσεις</button><button data-page="set">Ρυθμίσεις</button>
+ <div class="navfoot"><div id="clock"></div><div id="power"></div></div>
+</nav>
+<main id="main"></main>
+<div id="toast" role="status"></div>
+<input type="file" id="files" multiple accept=".mp3,.wav,.ogg" hidden>
+<input type="file" id="zip" accept=".zip" hidden>
+<script src="/app.js"></script></body></html>

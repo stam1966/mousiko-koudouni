@@ -1,0 +1,45 @@
+# Έλεγχος σε πραγματικά Windows σε κάθε αλλαγή.
+name: Έλεγχος και πακέτο
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - name: Αυτόματοι έλεγχοι
+        run: |
+          go vet .
+          if ($LASTEXITCODE) { exit 1 }
+          go test -v .
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Πρόγραμμα 64 και 32-bit
+        run: |
+          $env:CGO_ENABLED = '0'
+          New-Item -ItemType Directory -Force dist | Out-Null
+          $env:GOARCH = 'amd64'; go build -trimpath -ldflags "-H windowsgui -s -w" -o dist/MousikoKoudouni.exe .
+          if ($LASTEXITCODE) { exit 1 }
+          $env:GOARCH = '386'; go build -trimpath -ldflags "-H windowsgui -s -w" -o dist/MousikoKoudouni_32bit.exe .
+          if ($LASTEXITCODE) { exit 1 }
+          Copy-Item README_EL.txt, LICENSE dist/
+      - name: Δοκιμή του EXE 64-bit
+        run: ./tools/smoke.ps1 -Exe dist/MousikoKoudouni.exe -Port 8811
+      - name: Δοκιμή του EXE 32-bit
+        run: ./tools/smoke.ps1 -Exe dist/MousikoKoudouni_32bit.exe -Port 8812
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MousikoKoudouni
+          path: dist/
+          retention-days: 30
