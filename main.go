@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 )
 
@@ -54,7 +55,10 @@ func main() {
 	e := newEngine(filepath.Join(dir, "rythmiseis.json"), lib, pl)
 	a := &app{e: e, lib: lib, pl: pl, dataDir: dir, port: *port}
 	done := make(chan struct{})
-	a.quit = func() { log.Println("Έξοδος"); keepAwake(false); trayQuit(); close(done) }
+	var once sync.Once
+	a.quit = func() {
+		once.Do(func() { log.Println("Έξοδος"); keepAwake(false); trayQuit(); close(done) })
+	}
 	a.restart = func() { ln.Close(); relaunch(*port, dir); a.quit() }
 
 	if autostartOn() { // νέα έκδοση: ενημέρωσε το αντίγραφο που ξεκινά με τα Windows
@@ -67,11 +71,15 @@ func main() {
 		if err := startOutput(pl); err != nil {
 			log.Println("Ήχος:", err)
 			e.mu.Lock()
-			e.audio = "Δεν βρέθηκε έξοδος ήχου. Ελέγξτε το καλώδιο και πατήστε «Επανεκκίνηση ήχου» στις Ρυθμίσεις."
+			e.audio = "Δεν βρέθηκε έξοδος ήχου. Ελέγξτε το καλώδιο και περιμένετε: ξαναδοκιμάζει μόνο του κάθε λεπτό."
 			e.mu.Unlock()
+			// Η κάρτα μπορεί να αργεί στο άνοιγμα των Windows ή να λείπει το καλώδιο.
+			// Η βιβλιοθήκη ήχου ανοίγει μία φορά ανά εκτέλεση, γι' αυτό ξεκινά πάλι όλη η εφαρμογή.
+			time.Sleep(time.Minute)
+			a.restart()
 			return
 		}
-		watchOutput(e, pl)
+		watchOutput(e, pl, a.restart)
 	}()
 	go func() {
 		keepAwake(true)
@@ -89,7 +97,7 @@ func main() {
 }
 
 // watchOutput: αν η κάρτα ήχου σταματήσει να ζητά ήχο, το δείχνει στην οθόνη.
-func watchOutput(e *engine, pl *player) {
+func watchOutput(e *engine, pl *player, restart func()) {
 	var last int64 = -1
 	bad := 0
 	for {
@@ -104,7 +112,7 @@ func watchOutput(e *engine, pl *player) {
 		last = n
 		msg := ""
 		if bad >= 3 {
-			msg = "Η έξοδος ήχου δεν ανταποκρίνεται. Ελέγξτε το καλώδιο και πατήστε «Επανεκκίνηση ήχου» στις Ρυθμίσεις."
+			msg = "Η έξοδος ήχου δεν ανταποκρίνεται. Ελέγξτε το καλώδιο και περιμένετε: ξαναδοκιμάζει μόνο του κάθε λεπτό."
 			if err != nil && bad == 3 {
 				log.Println("Ήχος:", err)
 			}
@@ -112,5 +120,10 @@ func watchOutput(e *engine, pl *player) {
 		e.mu.Lock()
 		e.audio = msg
 		e.mu.Unlock()
+		if bad >= 30 { // ένα λεπτό χωρίς ήχο
+			log.Println("Ο ήχος δεν επανήλθε: νέα εκκίνηση")
+			restart()
+			return
+		}
 	}
 }

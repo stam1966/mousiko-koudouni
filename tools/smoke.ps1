@@ -23,6 +23,12 @@ Invoke-RestMethod "$u/api/backup" -Method Post -Headers $h -Body '{}' | Out-Null
 Cmd @{ do = 'restart' }
 Start-Sleep 6
 Invoke-RestMethod "$u/api/state" | Out-Null
+if ($s.audio) { # χωρίς κάρτα ήχου: πρέπει να ξαναδοκιμάσει μόνο του μετά από ένα λεπτό
+  Start-Sleep 70
+  Invoke-RestMethod "$u/api/state" | Out-Null
+  $n = (Select-String -Path (Join-Path $data 'app.log') -Pattern 'Έναρξη' -Encoding utf8).Count
+  if ($n -lt 3) { throw "Δεν ξαναδοκίμασε τον ήχο ($n εκκινήσεις)" }
+}
 Cmd @{ do = 'quit' }
 Start-Sleep 3
 $open = $true
