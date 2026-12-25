@@ -16,7 +16,7 @@ import (
 //go:embed web
 var webFS embed.FS
 
-const appVersion = "1.0.1"
+const appVersion = "1.1.0"
 
 type app struct {
 	e       *engine

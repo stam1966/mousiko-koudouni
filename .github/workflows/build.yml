@@ -38,6 +38,16 @@ jobs:
         run: ./tools/smoke.ps1 -Exe dist/MousikoKoudouni.exe -Port 8811
       - name: Δοκιμή του EXE 32-bit
         run: ./tools/smoke.ps1 -Exe dist/MousikoKoudouni_32bit.exe -Port 8812
+      - name: Setup.exe (Inno Setup)
+        run: |
+          $v = [regex]::Match((Get-Content server.go -Raw), 'appVersion = "([^"]+)"').Groups[1].Value
+          try { Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/jrsoftware/issrc/main/Files/Languages/Unofficial/Greek.isl' -OutFile installer\Greek.isl } catch { Write-Host "::warning::Greek.isl δεν κατέβηκε: $_" }
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc "/DAppVersion=$v" installer\koudouni.iss
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Δοκιμή εγκατάστασης, αναβάθμισης, απεγκατάστασης
+        run: ./tools/setup_test.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: MousikoKoudouni
