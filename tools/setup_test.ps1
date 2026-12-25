@@ -5,7 +5,7 @@ $exe = "$env:LOCALAPPDATA\Programs\MousikoKoudouni\MousikoKoudouni.exe"
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $cfg = Join-Path $env:USERPROFILE 'Documents\Μουσικό Κουδούνι\rythmiseis.json'
 $u = 'http://127.0.0.1:8795'; $h = @{ Origin = $u }
-function Install { $p = Start-Process $setup '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru; if ($p.ExitCode) { throw "Setup: $($p.ExitCode)" } }
+function Install { $p = Start-Process $setup '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru; $null = $p.Handle; if (-not $p.WaitForExit(120000)) { throw 'Το Setup κόλλησε' }; if ($p.ExitCode) { throw "Setup: $($p.ExitCode)" } }
 function State { foreach ($i in 1..40) { try { return Invoke-RestMethod "$u/api/state" } catch { Start-Sleep -Milliseconds 500 } }; throw 'Δεν άνοιξε μετά την εγκατάσταση' }
 function Auto { (Get-ItemProperty $run).PSObject.Properties.Name -contains 'MousikoKoudouni' }
 Install
@@ -22,7 +22,7 @@ if ((Get-Process MousikoKoudouni).Id -contains $old) { throw 'Έμεινε αν�
 if (Auto) { throw 'Η αναβάθμιση άλλαξε την επιλογή αυτόματης εκκίνησης' }
 Invoke-RestMethod "$u/api/cmd" -Method Post -Headers $h -Body '{"do":"autostart","val":1}' | Out-Null
 $un = Get-ChildItem (Split-Path $exe) -Filter 'unins*.exe' | Select-Object -First 1
-Start-Process $un.FullName '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
+Start-Process $un.FullName '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART'
 foreach ($i in 1..20) { if (-not (Test-Path $exe)) { break }; Start-Sleep 1 }
 if (Test-Path $exe) { throw 'Έμεινε το πρόγραμμα' }
 if (Auto) { throw 'Έμεινε η αυτόματη εκκίνηση' }

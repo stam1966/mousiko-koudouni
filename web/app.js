@@ -4,18 +4,19 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const DAYS=['Δευτέρα','Τρίτη','Τετάρτη','Πέμπτη','Παρασκευή','Σάββατο','Κυριακή'];
 const MON=['Ιανουαρίου','Φεβρουαρίου','Μαρτίου','Απριλίου','Μαΐου','Ιουνίου','Ιουλίου','Αυγούστου','Σεπτεμβρίου','Οκτωβρίου','Νοεμβρίου','Δεκεμβρίου'];
 const PLAY='<svg width="14" height="14" viewBox="0 0 18 18" aria-hidden="true"><path d="M4 2 L16 9 L4 16 Z" fill="#1B5E66"/></svg>';
-let page='today',day=null,sel='paidia',D=null,S=null,C=null,saveT=0,copyOff={},uploading=0;
+const solo=new URLSearchParams(location.search).get('page')==='music';
+let page=solo?'music':'today',day=null,sel='paidia',D=null,S=null,C=null,saveT=0,copyOff={},uploading=0;
 const uid=()=>'u'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const gd=iso=>{const [y,m,d]=iso.split('-').map(Number);return d+' '+MON[m-1]};
 const wd=iso=>{const [y,m,d]=iso.split('-').map(Number);return DAYS[(new Date(y,m-1,d).getDay()+6)%7]};
 const mmss=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
 let toastT;function toast(m,err){const t=$('#toast');t.textContent=m;t.className='on'+(err?' err':'');clearTimeout(toastT);toastT=setTimeout(()=>t.className='',err?6000:2200)}
-async function api(p,body,raw){const o=body===undefined?{}:{method:'POST',body:raw?body:JSON.stringify(body)};
+async function api(p,body,raw){const o=body===undefined?{}:{method:'POST',headers:D?{'X-Rev':String(D.rev)}:{},body:raw?body:JSON.stringify(body)};
  let r;try{r=await fetch(p,o)}catch(e){throw new Error('Η εφαρμογή δεν απαντά. Ανοίξτε την ξανά.')}
- const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Κάτι δεν πήγε καλά.');return j}
+ const j=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(j.error||'Κάτι δεν πήγε καλά.');e.code=r.status;throw e};return j}
 async function cmd(d,arg,val){try{await api('/api/cmd',{do:d,arg:arg||'',val:val||0});await poll()}catch(e){toast(e.message,1)}}
 async function load(){D=await api('/api/config');C=D.config}
-function save(now){clearTimeout(saveT);saveT=setTimeout(async()=>{saveT=0;try{await api('/api/config',C);toast('Αποθηκεύτηκε');await load();if(page!=='today')render()}catch(e){toast(e.message,1)}},now?0:350)}
+function save(now){clearTimeout(saveT);saveT=setTimeout(async()=>{saveT=0;try{await api('/api/config',C);toast('Αποθηκεύτηκε');await load();if(page!=='today')render()}catch(e){toast(e.message,1);if(e.code===409){await load();render()}}},now?0:350)}
 const tr=p=>D.library.find(t=>t.path===p)||D.melodies.find(t=>t.path===p);
 function musicName(m){if(m==='season')return 'Μουσική εποχής';if(m==='all')return 'Όλα τα αρχεία μου';
  if(m.startsWith('list:'))return (C.lists.find(l=>l.id===m.slice(5))||{name:'Λίστα που σβήστηκε'}).name;
@@ -73,20 +74,25 @@ const md=x=>{const [m,d]=x.split('-').map(Number);return d+' '+MON[m-1]};
 function when(l){if(l.mode==='date')return md(l.from)+' έως '+md(l.to);if(l.mode==='easter')return l.id==='apokries'?'Τριώδιο, αλλάζει κάθε χρόνο':'Ανάλογα με το Πάσχα';return l.mix?'Όλο τον χρόνο':'Όταν τη διαλέξετε'}
 function trkRow(t,btn){return `<div class="trk"><button class="play" data-prev="${esc((t.path.startsWith('melody:')?'':'track:')+t.path)}" title="Δοκιμή" aria-label="Δοκιμή ${esc(t.title)}" ${t.err?'disabled':''}>${PLAY}</button><div><strong>${esc(t.title)}</strong> <span class="mut">${esc(t.artist||'')}</span>${t.err?' <span class="now">'+esc(t.err)+'</span>':''}</div><span class="mut num sm">${t.secs?mmss(t.secs):t.done===false&&!t.path.startsWith('melody:')?'…':''}</span>${btn}</div>`}
 function dsel(k,v){const [m,d]=v.split('-').map(Number);return `<input type="number" min="1" max="31" data-d="${k}" value="${d}" style="width:64px" aria-label="Ημέρα"><select data-m="${k}" aria-label="Μήνας">${MON.map((x,i)=>`<option value="${i+1}" ${i+1===m?'selected':''}>${x}</option>`).join('')}</select>`}
+let pick=false;
+function picker(L){const mel=D.melodies.map(m=>m.path),all=[...D.library.filter(t=>!t.err).map(t=>t.path),...mel],a=avail(L);
+ if(!pick)return `<button class="b" data-a="openpick" style="align-self:flex-start">Επιλογή από όσα έχω ήδη</button>`;
+ return `<div class="pick"><div class="row between"><h3>Επιλέξτε τι θα έχει η λίστα</h3><button class="b i" data-a="openpick">Κλείσιμο</button></div>${all.map(p=>`<label class="c"><input type="checkbox" data-pick="${esc(p)}" ${a.includes(p)?'checked':''}><span style="flex:1">${esc(tr(p).title)} <span class="mut" style="font-weight:400">${esc(tr(p).artist||'')}</span></span><span class="mut sm" style="font-weight:400">${p.startsWith('melody:')?'έτοιμη μελωδία':'δικό μου'}</span></label>`).join('')}</div>`}
+function drop(L,p){L.tracks=L.tracks.filter(x=>x!==p);const h=D.hits[L.id]||[];for(let i=h.length-1;i>=0;i--)if(h[i]===p){h.splice(i,1);L.wishes.splice(i,1)}}
 function vMusic(){const L=C.lists.find(l=>l.id===sel);if(!L)sel='*';let r;
  const dz=`<div class="row"><button class="b g" data-a="pick">Προσθήκη από τον υπολογιστή</button><button class="b" data-a="folder">Άνοιγμα φακέλου μουσικής</button></div><div class="drop">${uploading?'Αντιγραφή αρχείων…':'Σύρετε εδώ αρχεία MP3, WAV ή OGG'}</div>`;
  if(sel==='*')r=`<h2>Όλα τα αρχεία μου</h2>${dz}<div>${D.library.map(t=>trkRow(t,`<select data-addto="${esc(t.path)}" aria-label="Προσθήκη σε λίστα" style="width:150px"><option value="">Σε λίστα…</option>${C.lists.map(l=>`<option value="${l.id}">${esc(l.name)}</option>`).join('')}</select><button class="x" data-delfile="${esc(t.path)}" title="Διαγραφή αρχείου" aria-label="Διαγραφή ${esc(t.title)}">×</button>`)).join('')||'<p class="mut">Δεν έχετε προσθέσει ακόμη μουσική. Μέχρι τότε παίζουν οι έτοιμες μελωδίες.</p>'}</div>`;
  else{const hits=D.hits[L.id]||[],hs=new Set(hits.filter(Boolean)),found=hits.filter(Boolean).length;
-  r=`<div class="row between"><input type="text" data-l="name" value="${esc(L.name)}" aria-label="Όνομα λίστας" style="font:600 22px Literata,serif;height:46px;flex:1"><button class="b i danger" data-a="dellist">Διαγραφή λίστας</button></div>${L.note?`<div class="mut">${esc(L.note)}</div>`:''}
+  r=`<div class="row between"><input type="text" data-l="name" value="${esc(L.name)}" aria-label="Όνομα λίστας" style="font:600 22px Literata,serif;height:46px;flex:1 1 100%"><button class="b i" data-a="duplist">Αντίγραφο λίστας</button><button class="b i danger" data-a="dellist">Διαγραφή</button></div>${L.note?`<div class="mut">${esc(L.note)}</div>`:''}
   <div class="row"><strong>Πότε παίζει</strong><select data-l="mode"><option value="" ${L.mode===''?'selected':''}>Όλο τον χρόνο</option><option value="date" ${L.mode==='date'?'selected':''}>Σε ημερομηνίες</option>${L.mode==='easter'?'<option value="easter" selected>Με βάση το Πάσχα</option>':''}</select>${L.mode==='date'?dsel('from',L.from)+'<span>έως</span>'+dsel('to',L.to):''}
   ${L.mode==='easter'?`<input type="number" data-l="efrom" value="${L.efrom||0}" style="width:76px" aria-label="Από ημέρα"><span>έως</span><input type="number" data-l="eto" value="${L.eto||0}" style="width:76px" aria-label="Έως ημέρα"><span class="mut">ημέρες από το Πάσχα</span>`:''}</div>
   ${L.mode===''?`<label class="c"><input type="checkbox" data-l="mix" ${L.mix?'checked':''}>Να ακούγεται και στη «Μουσική εποχής»</label>`:`<label class="c"><input type="checkbox" data-l="only" ${L.only?'checked':''}>Αυτές τις ημέρες να παίζει μόνο αυτή</label>`}
   <label class="c"><input type="checkbox" data-l="seq" ${L.seq?'checked':''}>Με τη σειρά, όχι τυχαία</label>
-  ${dz}<h3>Παίζουν (${avail(L).length})</h3><div>${avail(L).map(p=>trkRow(tr(p),L.tracks.includes(p)?`<button class="x" data-rm="${esc(p)}" title="Αφαίρεση από τη λίστα" aria-label="Αφαίρεση ${esc(tr(p).title)}">×</button>`:'<span class="ok sm">Βρέθηκε</span>')).join('')||'<p class="mut">Προσθέστε αρχεία, για να παίξει αυτή η λίστα.</p>'}</div>
+  ${dz}${picker(L)}<div class="row between"><h3>Παίζουν (${avail(L).length}), σύνολο ${mmss(avail(L).reduce((t,p)=>t+(tr(p).secs||0),0))}</h3>${avail(L).length?`<button class="b i" data-prev="list:${esc(L.id)}">Δοκιμή λίστας</button>`:''}</div><div>${avail(L).map((p,i,a)=>trkRow(tr(p),`${L.tracks.includes(p)?'':'<span class="ok sm">Βρέθηκε</span>'}<button class="x" data-mv="-1" data-p="${esc(p)}" title="Πιο πάνω" aria-label="Πιο πάνω: ${esc(tr(p).title)}" ${i?'':'disabled'}>↑</button><button class="x" data-mv="1" data-p="${esc(p)}" title="Πιο κάτω" aria-label="Πιο κάτω: ${esc(tr(p).title)}" ${i<a.length-1?'':'disabled'}>↓</button><button class="x" data-rm="${esc(p)}" title="Αφαίρεση από τη λίστα" aria-label="Αφαίρεση ${esc(tr(p).title)}">×</button>`)).join('')||'<p class="mut">Προσθέστε αρχεία, για να παίξει αυτή η λίστα.</p>'}</div>
   <h3>Προτεινόμενα τραγούδια (έχετε ${found} από ${L.wishes.length})</h3><p class="mut sm" style="margin:0">Τα τραγούδια δεν περιλαμβάνονται στην εφαρμογή. Όταν προσθέσετε το αρχείο ενός τίτλου, μπαίνει μόνο του στη λίστα.</p>
   <div>${L.wishes.map((w,i)=>hits[i]?'':`<div class="trk"><span class="miss"></span><div><strong>${esc(w.t)}</strong> <span class="mut">${esc(w.a)}</span></div><a class="sm" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent(w.t+' '+w.a)}">Ακούστε το</a><button class="x" data-rmw="${i}" title="Αφαίρεση" aria-label="Αφαίρεση ${esc(w.t)}">×</button></div>`).join('')}</div>
   <form class="row" id="wf"><input type="text" id="wt" placeholder="Τίτλος" aria-label="Τίτλος" style="flex:2"><input type="text" id="wa" placeholder="Καλλιτέχνης" aria-label="Καλλιτέχνης" style="flex:2"><button class="b">Προσθήκη τίτλου</button></form>`}
- return `<div class="row between"><h1>Μουσική και λίστες</h1><button class="b p" data-a="newlist">Νέα λίστα</button></div><div class="mut" style="margin-top:-12px">Στη «Μουσική εποχής» παίζει τώρα: <strong>${esc(D.season)}</strong></div>
+ return `<div class="row between"><h1>Μουσική και λίστες</h1><div class="row">${solo?'':'<button class="b" data-a="popout">Σε δικό του παράθυρο</button>'}<button class="b p" data-a="newlist">Νέα λίστα</button></div></div><div class="mut" style="margin-top:-12px">Στη «Μουσική εποχής» παίζει τώρα: <strong>${esc(D.season)}</strong></div>
  <div class="cols"><section class="card lists"><button class="${sel==='*'?'on':''}" data-list="*"><strong>Όλα τα αρχεία μου</strong><span class="cnt">${D.library.length}</span></button>${C.lists.map(l=>`<button class="${l.id===sel?'on':''}" data-list="${esc(l.id)}"><span><strong>${esc(l.name)}</strong><span class="mut sm">${when(l)}</span></span><span class="cnt">${(n=>n===1?'1 κομμάτι':n+' κομμάτια')(avail(l).length)}</span></button>`).join('')}</section><section class="card stack" style="flex:2 1 440px">${r}</section></div>`}
 
 // ---------- Αργίες ----------
@@ -98,7 +104,7 @@ function vOff(){return `<h1>Αργίες και εξαιρέσεις</h1><div cl
 function vSet(){return `<h1>Ρυθμίσεις</h1><div class="cols"><section class="card stack" style="flex:1 1 380px"><h2>Λειτουργία</h2><label class="c"><input type="checkbox" id="auto" ${D.autostart?'checked':''}>Να ξεκινά μαζί με τα Windows</label><p class="mut" style="margin:0">Το κουδούνι χτυπά και με κλειστό παράθυρο, όσο υπάρχει το εικονίδιό του δίπλα στο ρολόι. Ο υπολογιστής πρέπει να είναι ανοιχτός και συνδεδεμένος.</p>
  <h2 style="margin-top:10px">Ήχος</h2><div class="row"><button class="b" data-prev="melody:odi">Δοκιμή ήχου</button><button class="b" data-a="stop">Σταμάτημα</button><button class="b" data-a="restart">Επανεκκίνηση ήχου</button></div><p class="mut" style="margin:0">Με το καλώδιο στον ενισχυτή, βάλτε την ένταση των Windows στο 100% και ρυθμίστε μία φορά τον ενισχυτή. Μετά αλλάζετε την ένταση μόνο από εδώ.</p><label class="c"><input type="checkbox" id="once" ${C.once?'checked':''}>Κάθε λίστα να παίζει μία φορά στο διάλειμμα, χωρίς επανάληψη</label></section>
  <section class="card stack" style="flex:1 1 380px"><h2>Αρχεία</h2><p class="mut" style="margin:0;overflow-wrap:anywhere">${esc(D.folder)}</p><div class="row"><button class="b" data-a="folder">Άνοιγμα φακέλου</button><button class="b" data-a="rescan">Νέα ανάγνωση</button><button class="b" data-a="restore">Επαναφορά έτοιμων λιστών</button></div>
- <h2 style="margin-top:10px">Αντίγραφο ασφαλείας</h2><p class="mut" style="margin:0">Ένα αρχείο ZIP με το πρόγραμμα, τις λίστες και τη μουσική σας.</p><div class="row"><button class="b" data-a="backup">Νέο αντίγραφο</button><button class="b" data-a="rest">Επαναφορά από αντίγραφο</button></div>
+ <h2 style="margin-top:10px">Αντίγραφο και μεταφορά σε άλλον υπολογιστή</h2><p class="mut" style="margin:0">Ένα αρχείο ZIP με όλα: πρόγραμμα, λίστες, αργίες και μουσική.</p><ol class="steps"><li>Εδώ πατήστε «Νέο αντίγραφο». Ανοίγει ο φάκελος με το ZIP.</li><li>Αντιγράψτε το ZIP σε USB.</li><li>Στον άλλον υπολογιστή εγκαταστήστε το Μουσικό Κουδούνι και πατήστε «Επαναφορά από αντίγραφο».</li></ol><div class="row"><button class="b" data-a="backup">Νέο αντίγραφο</button><button class="b" data-a="rest">Επαναφορά από αντίγραφο</button></div>
  <h2 style="margin-top:10px">Σχετικά</h2><p style="margin:0">Μουσικό Κουδούνι ${esc(D.version)}<br>Ιδέα και σχεδιασμός: Σταμάτης Κοκολόγος, εκπαιδευτικός ΠΕ70, 22ο Δημοτικό Σχολείο Λαμίας</p><p class="mut" style="margin:0">Ελεύθερο λογισμικό, άδεια GPL-3.0.</p><button class="b danger" data-a="quit" style="align-self:flex-start">Έξοδος (δεν θα χτυπά)</button></section></div>`}
 
 function render(){const V={today:vToday,week:vWeek,music:vMusic,off:vOff,set:vSet};const a=document.activeElement;let key=null;
@@ -108,7 +114,7 @@ function render(){const V={today:vToday,week:vWeek,music:vMusic,off:vOff,set:vSe
 let lastHtml='';
 async function poll(){let s;try{s=await api('/api/state')}catch(e){$('#power').textContent='Δεν απαντά';$('#clock').textContent='';return}
  const old=S;S=s;$('#clock').textContent=s.now.slice(0,5);$('#power').textContent=!s.enabled?'Κλειστό':s.off?'Σήμερα δεν χτυπά':s.playing?'Παίζει':'Σε λειτουργία';
- if(old&&old.librev!==s.librev&&!saveT){await load();if(page==='music'&&!(document.activeElement&&main.contains(document.activeElement)&&/INPUT|SELECT/.test(document.activeElement.tagName)))render()}
+ if(old&&(old.librev!==s.librev||D.rev!==s.rev)&&!saveT&&!uploading){await load();if(page!=='today'&&!(document.activeElement&&main.contains(document.activeElement)&&/INPUT|SELECT/.test(document.activeElement.tagName)))render()}
  if(page==='today'&&!(document.activeElement&&['vol','brk'].includes(document.activeElement.id)&&document.activeElement.matches(':active,:focus')&&document.activeElement.id==='brk')&&!dragVol){const h=vToday();if(h!==lastHtml){lastHtml=h;render()}}}
 let dragVol=false;
 
@@ -129,13 +135,16 @@ const A={power:()=>cmd('enable','',S.enabled?0:1),pause:()=>cmd(S.paused?'resume
  addbreak(){add('Διάλειμμα',600,'season','melody:kampanaki',70)},addbell(){add('Κουδούνι',20,'melody:kampanaki','',80)},
  copy(){let n=0;for(let i=0;i<7;i++){if(i===day||!((i<5)!==!!copyOff[i]))continue;C.days[i]=C.days[day].map(b=>({...b,id:uid()+i}));n++}if(!n){toast('Διαλέξτε ημέρα',1);return}render();save(1);setTimeout(()=>toast(`Αντιγράφηκε σε ${n} ${n===1?'ημέρα':'ημέρες'}`),500)},
  newlist(){const id=uid();C.lists.push({id,name:'Νέα λίστα',mode:'',only:false,mix:true,tracks:[],wishes:[]});sel=id;D.hits[id]=[];render();save();const e=main.querySelector('[data-l=name]');e.focus();e.select()},
+ openpick(){pick=!pick;render()},popout(){window.open('/?page=music','koudouni_lists','width=1200,height=860')},
+ duplist(){const l=C.lists.find(x=>x.id===sel),n=JSON.parse(JSON.stringify(l));n.id=uid();n.name=l.name+' (αντίγραφο)';C.lists.splice(C.lists.indexOf(l)+1,0,n);D.hits[n.id]=[...(D.hits[l.id]||[])];sel=n.id;render();save();const e=main.querySelector('[data-l=name]');e.focus();e.select()},
  dellist(){const l=C.lists.find(x=>x.id===sel);if(!confirm(`Να διαγραφεί η λίστα «${l.name}»; Τα αρχεία μουσικής μένουν.`))return;C.lists=C.lists.filter(x=>x!==l);sel='*';render();save()}};
 function add(name,dur,music,end,vol){const B=C.days[day],l=B[B.length-1];let st=l?toMin(l.start)+Math.ceil(l.dur/60)+45:495;st=Math.min(st,1439);B.push({id:uid(),name,start:fromSec(st*60),dur,music,end,vol});render();save();const e=main.querySelector(`[data-i="${B.length-1}"] [data-f=start]`);if(e){e.focus();e.select()}}
 
 document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;const d=t.dataset;
- if(d.page){page=d.page;lastHtml='';render();window.scrollTo(0,0)}else if(d.day!==undefined){day=+d.day;copyOff={};render()}else if(d.list){sel=d.list;render()}
+ if(d.page){page=d.page;lastHtml='';render();window.scrollTo(0,0)}else if(d.day!==undefined){day=+d.day;copyOff={};render()}else if(d.list){sel=d.list;pick=false;render()}
  else if(d.prev)cmd('preview',d.prev);
- else if(d.rm){const l=C.lists.find(x=>x.id===sel);l.tracks=l.tracks.filter(x=>x!==d.rm);render();save()}
+ else if(d.mv){const l=C.lists.find(x=>x.id===sel),a=avail(l),i=a.indexOf(d.p),j=i+ +d.mv;if(j<0||j>=a.length)return;[a[i],a[j]]=[a[j],a[i]];l.tracks=[...a,...l.tracks.filter(x=>!a.includes(x))];l.seq=true;render();save();main.querySelector(`[data-mv="${d.mv}"][data-p="${CSS.escape(d.p)}"]`)?.focus()}
+ else if(d.rm){drop(C.lists.find(x=>x.id===sel),d.rm);render();save()}
  else if(d.rmw!==undefined){C.lists.find(x=>x.id===sel).wishes.splice(+d.rmw,1);D.hits[sel].splice(+d.rmw,1);render();save()}
  else if(d.rmo!==undefined){C.offs.splice(+d.rmo,1);render();save()}
  else if(d.delfile){if(confirm('Να διαγραφεί το αρχείο από τον φάκελο του κουδουνιού;\n'+d.delfile))api('/api/delete?track='+encodeURIComponent(d.delfile),{}).then(load).then(render).catch(x=>toast(x.message,1))}
@@ -146,6 +155,7 @@ main.addEventListener('change',e=>{const t=e.target,d=t.dataset;
  if(t.id==='auto'){cmd('autostart','',t.checked?1:0).then(load).then(render);return}
  if(t.id==='once'){C.once=t.checked;save();return}
  if(d.copy){copyOff[d.copy]=(+d.copy<5)!==t.checked;return}
+ if(d.pick){const l=C.lists.find(x=>x.id===sel);if(t.checked)l.tracks.push(d.pick);else drop(l,d.pick);save();const y=main.querySelector('.pick').scrollTop;setTimeout(()=>{render();main.querySelector('.pick').scrollTop=y},0);return}
  if(d.hol){C.holidays[d.hol]=t.checked;save();return}
  if(d.addto){const l=C.lists.find(x=>x.id===t.value);if(l&&!l.tracks.includes(d.addto)){l.tracks.push(d.addto);save()}t.value='';return}
  if(d.f){const b=C.days[day][+t.closest('[data-i]').dataset.i],f=d.f;let v;
@@ -163,4 +173,5 @@ $('#zip').addEventListener('change',async e=>{const f=e.target.files[0];e.target
 $('#files').addEventListener('change',e=>{upload(e.target.files);setTimeout(()=>e.target.value='',1000)});
 addEventListener('dragover',e=>{e.preventDefault();document.body.classList.add('drag')});addEventListener('dragleave',e=>{if(!e.relatedTarget)document.body.classList.remove('drag')});
 addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('drag');if(e.dataTransfer.files.length){if(page!=='music'){page='music';sel='*'}upload(e.dataTransfer.files)}});
+if(solo)document.body.classList.add('solo');
 (async()=>{try{await load();await poll();render()}catch(e){main.innerHTML='<h1>Δεν άνοιξε</h1><p>'+esc(e.message)+'</p>'}setInterval(poll,1000)})();

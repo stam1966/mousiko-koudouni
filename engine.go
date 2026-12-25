@@ -31,12 +31,13 @@ type engine struct {
 	seq   int64
 	mu2   sync.Mutex // last, seq (καλείται από την κάρτα ήχου)
 	note  string
+	rev   int64  // αλλάζει όταν αλλάζουν πρόγραμμα ή λίστες
 	audio string // πρόβλημα ήχου
 }
 
 func newEngine(path string, lib *library, pl *player) *engine {
 	c, note := loadConfig(path)
-	return &engine{cfg: c, note: note, path: path, lib: lib, pl: pl, now: time.Now, fired: map[string]bool{}, last: map[string]int64{}}
+	return &engine{rev: time.Now().UnixMilli(), cfg: c, note: note, path: path, lib: lib, pl: pl, now: time.Now, fired: map[string]bool{}, last: map[string]int64{}}
 }
 
 func bellTime(t time.Time, s string) time.Time {
@@ -281,6 +282,7 @@ type status struct {
 	Note     string      `json:"note"`
 	Audio    string      `json:"audio"`
 	LibRev   int64       `json:"librev"`
+	Rev      int64       `json:"rev"`
 	Scanning bool        `json:"scanning"`
 }
 
@@ -297,7 +299,7 @@ func (e *engine) status() status {
 	t := e.now()
 	key := t.Format("2006-01-02")
 	s := status{Now: t.Format("15:04:05"), Date: key, Day: weekday(t), Enabled: e.cfg.Enabled, Off: e.cfg.offReason(t), Vol: e.cfg.Vol,
-		Rain: e.cfg.Rain == key, Muted: e.cfg.Muted == key, Note: e.note, Audio: e.audio, Bells: []bellState{}}
+		Rain: e.cfg.Rain == key, Muted: e.cfg.Muted == key, Note: e.note, Audio: e.audio, Rev: e.rev, Bells: []bellState{}}
 	track, _, paused, _, _ := e.pl.status()
 	if c := e.cur; c != nil {
 		s.Playing, s.Paused, s.Name, s.Ending, s.Manual, s.List = true, paused, c.bell.Name, c.ending, c.manual, c.list

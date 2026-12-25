@@ -155,6 +155,7 @@ func (a *app) restoreZip(r io.Reader) (int, error) {
 		a.e.cfg = old
 		return n, err
 	}
+	a.e.rev++
 	go a.lib.scan()
 	return n, nil
 }

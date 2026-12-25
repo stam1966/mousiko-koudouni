@@ -1,8 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
+	"fmt"
 	"math"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -281,4 +284,28 @@ func TestBackup(t *testing.T) {
 		t.Fatal("δέχτηκε άσχετο αρχείο")
 	}
 	time.Sleep(100 * time.Millisecond)
+}
+
+func TestTwoWindows(t *testing.T) { // το δεύτερο παράθυρο δεν σβήνει τις αλλαγές του πρώτου
+	e, _ := newTest(t)
+	a := &app{e: e, lib: e.lib, pl: e.pl, dataDir: t.TempDir(), port: 1234}
+	h := a.handler()
+	post := func(rev int64, name string) int {
+		c := defaultConfig()
+		c.Lists[0].Name = name
+		b, _ := json.Marshal(c)
+		r := httptest.NewRequest("POST", "http://127.0.0.1:1234/api/config", bytes.NewReader(b))
+		r.Header.Set("Origin", "http://127.0.0.1:1234")
+		r.Header.Set("X-Rev", fmt.Sprint(rev))
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code
+	}
+	old := e.rev
+	if c := post(old, "Α"); c != 200 {
+		t.Fatal(c)
+	}
+	if c := post(old, "Β"); c != 409 || e.cfg.Lists[0].Name != "Α" {
+		t.Fatal(c, e.cfg.Lists[0].Name)
+	}
 }

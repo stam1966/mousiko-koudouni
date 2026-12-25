@@ -123,9 +123,10 @@ func (a *app) handler() http.Handler {
 			hits[a.e.cfg.Lists[i].ID] = a.lib.wishHits(&a.e.cfg.Lists[i])
 		}
 		b, _ := json.Marshal(a.e.cfg)
+		rev := a.e.rev
 		_, season := a.e.pool("season", a.e.now())
 		a.e.mu.Unlock()
-		writeJSON(w, map[string]any{"config": json.RawMessage(b), "library": a.lib.all(), "melodies": melodies, "hits": hits, "season": season,
+		writeJSON(w, map[string]any{"rev": rev, "config": json.RawMessage(b), "library": a.lib.all(), "melodies": melodies, "hits": hits, "season": season,
 			"holidays": a.holidays(a.e.now()), "version": appVersion, "folder": a.lib.dir, "autostart": autostartOn()})
 	})
 	mux.HandleFunc("POST /api/config", func(w http.ResponseWriter, r *http.Request) {
@@ -139,6 +140,11 @@ func (a *app) handler() http.Handler {
 			return
 		}
 		a.e.mu.Lock()
+		if r.Header.Get("X-Rev") != fmt.Sprint(a.e.rev) { // άλλαξε από άλλο παράθυρο: μην το σβήσεις
+			a.e.mu.Unlock()
+			fail(w, 409, "Κάτι άλλαξε σε άλλο παράθυρο. Φορτώθηκε η νέα εικόνα, κάντε ξανά την αλλαγή σας.")
+			return
+		}
 		old := a.e.cfg
 		// αυτά αλλάζουν μόνο με εντολές
 		c.Version, c.Enabled, c.Vol, c.Muted, c.Rain = 1, old.Enabled, old.Vol, old.Muted, old.Rain
@@ -146,13 +152,16 @@ func (a *app) handler() http.Handler {
 		err := a.e.save()
 		if err != nil {
 			a.e.cfg = old
+		} else {
+			a.e.rev++
 		}
+		rev := a.e.rev
 		a.e.mu.Unlock()
 		if err != nil {
 			fail(w, 500, "Δεν αποθηκεύτηκε: "+err.Error())
 			return
 		}
-		writeJSON(w, map[string]bool{"ok": true})
+		writeJSON(w, map[string]int64{"rev": rev})
 	})
 	mux.HandleFunc("POST /api/lists/restore", func(w http.ResponseWriter, r *http.Request) {
 		a.e.mu.Lock()
@@ -174,6 +183,7 @@ func (a *app) handler() http.Handler {
 			fail(w, 500, err.Error())
 			return
 		}
+		a.e.rev++
 		writeJSON(w, map[string]int{"added": n})
 	})
 	mux.HandleFunc("POST /api/cmd", func(w http.ResponseWriter, r *http.Request) {
